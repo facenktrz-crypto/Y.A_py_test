@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>منصة اختبار OOP</title>
+<style>
+    body {
+        font-family: 'Cairo', sans-serif;
+        background: #eef2f3;
+        margin: 0;
+        padding: 20px;
+    }
+    .container {
+        max-width: 900px;
+        margin: auto;
+    }
+    .card {
+        background: white;
+        padding: 18px;
+        border-radius: 10px;
+        margin-bottom: 15px;
+        box-shadow: 0px 3px 10px rgba(0,0,0,0.1);
+        border-right: 6px solid #0077cc;
+    }
+    #leaderboard div {
+        padding: 10px;
+        border-radius: 8px;
+        margin-bottom: 8px;
+        font-weight: bold;
+        display: flex;
+        justify-content: space-between;
+    }
+    .wood   { background:#CD853F; color:white; }
+    .silver { background:#C0C0C0; color:black; }
+    .gold   { background:#FFD700; color:black; }
+    .diamond{ background:#7FFFD4; color:black; }
+    #timer {
+        font-size: 20px;
+        margin-bottom: 10px;
+        font-weight: bold;
+        color: #d9534f;
+    }
+    .btn {
+        padding: 10px 16px;
+        border:none;
+        border-radius:6px;
+        background:#0077cc;
+        color:white;
+        cursor:pointer;
+        margin-top:10px;
+        font-size:16px;
+    }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div id="startBox" class="card">
+        <h2>منصة اختبار OOP</h2>
+        <input type="text" id="studentName" placeholder="أدخل اسم الطالب" style="width:100%;padding:10px;border-radius:6px;border:1px solid #ccc;">
+        <button class="btn" onclick="start()">ابدأ الاختبار</button>
+    </div>
+
+    <div id="timer" style="display:none;"></div>
+    <form id="quizForm" style="display:none;"></form>
+    <div id="result" class="card" style="display:none;"></div>
+    
+    <h3>لوحة المتصدرين</h3>
+    <div id="leaderboard" class="card"></div>
+</div>
+
+<script>
+const DB_KEY="OOP_DB";
+const questions=[
+ {q:"OOP تسمح بتمثيل كيانات حقيقية",correct:"true",type:"tf"},
+ {q:"Self تشير لكائن الفئة",correct:"true",type:"tf"},
+ {q:"متغيرات الفئة مشتركة",correct:"true",type:"tf"},
+ {q:"init__ تستدعى عند إنشاء كائن",correct:"true",type:"tf"},
+ {
+   q:"اقرأ الكود التالي:",
+   code:`class X:\n  def __init__(self,a):\n      self.a=a\nx=X(5)\n`,
+   sub:[
+     {q:"ما قيمة x.a؟",correct:"5",type:"text"},
+     {q:"__init__ مُنشئ؟",correct:"true",type:"tf"}
+   ]
+ }
+];
+
+let score=0,correctCount=0,totalTime=0,timerInterval=null;
+
+function loadDB(){ return JSON.parse(localStorage.getItem(DB_KEY))||{} }
+function saveDB(db){ localStorage.setItem(DB_KEY,JSON.stringify(db)) }
+
+function start(){
+ let name=document.getElementById("studentName").value.trim();
+ if(name==="") return alert("أدخل الاسم");
+ let db=loadDB();
+ if(db[name]){ alert("سبق لك المشاركة"); return displayLeaderboard() }
+
+ document.getElementById("startBox").style.display="none";
+ renderQuestions();
+}
+
+function renderQuestions(){
+ let form=document.getElementById("quizForm");
+ form.innerHTML="";
+ questions.forEach((item,i)=> {
+    let html=`<div class="card"><b>${i+1})</b> ${item.q}<br>`;
+    if(item.type==="tf"){
+      html+=`<label><input type="radio" name="q${i}" value="true"> صح</label>
+             <label><input type="radio" name="q${i}" value="false"> خطأ</label>`;
+    }
+    if(item.sub){
+      html+=`<pre>${item.code}</pre>`;
+      item.sub.forEach((s,j)=>{
+        if(s.type==="tf"){
+          html+=`<div>- ${s.q}<br><label><input type="radio" name="q${i}_${j}" value="true"> صح</label>
+                                 <label><input type="radio" name="q${i}_${j}" value="false"> خطأ</label></div>`;
+        } else {
+          html+=`<div>- ${s.q}<br><input type="text" name="q${i}_${j}" style="width:100%;"></div>`;
+        }
+      });
+    }
+    html+=`</div>`;
+    form.innerHTML+=html;
+ });
+ form.innerHTML+=`<button class="btn" onclick="finish()">إنهاء</button>`;
+ form.style.display="block";
+
+ totalTime=questions.length*60;
+ startTimer();
+}
+
+function startTimer(){
+ const t=document.getElementById("timer");
+ t.style.display="block";
+ timerInterval=setInterval(()=>{
+   t.innerHTML="الوقت المتبقي: "+totalTime+" ثانية";
+   if(totalTime--<1) finish();
+ },1000);
+}
+
+function finish(){
+ clearInterval(timerInterval);
+ let name=document.getElementById("studentName").value.trim();
+ let details=[],db=loadDB();
+ score=0; correctCount=0;
+
+ questions.forEach((item,i)=>{
+    if(item.sub){
+      item.sub.forEach((s,j)=>{
+        let field=document.querySelector(`input[name="q${i}_${j}"]:checked`)||
+                   document.querySelector(`input[name="q${i}_${j}"]`);
+        if(!field||field.value===""){ details.push("NA") }
+        else if(field.value.trim()==s.correct){ score+=2; correctCount++; details.push("C") }
+        else { score-=1; details.push("W") }
+      });
+    } else {
+      let field=document.querySelector(`input[name="q${i}"]:checked`);
+      if(!field){ details.push("NA") }
+      else if(field.value==item.correct){ score+=2; correctCount++; details.push("C") }
+      else { score-=1; details.push("W") }
+    }
+ });
+
+ let totalQ=questions.length;
+ let percent=(correctCount/totalQ)*100;
+ let rank="";
+ if(percent==100) rank="diamond";
+ else if(percent>=75) rank="gold";
+ else if(percent>=50) rank="silver";
+ else if(percent>=25) rank="wood";
+
+ db[name]={score,correctCount,totalQ,percent,rank,date:new Date().toLocaleString()};
+ saveDB(db);
+
+ showResult(name,db[name]); 
+ displayLeaderboard();
+
+ document.getElementById("quizForm").style.display="none";
+ document.getElementById("timer").style.display="none";
+}
+
+function showResult(name,data){
+ const r=document.getElementById("result");
+ r.style.display="block";
+ r.innerHTML=`<h3>نتيجة الطالب: ${name}</h3>
+              <p>النقاط: ${data.score}</p>
+              <p>الصحيح: ${data.correctCount}/${data.totalQ}</p>
+              <p>النسبة: ${data.percent.toFixed(2)}%</p>
+              <p>التصنيف: ${data.rank || "بدون"}</p>`;
+}
+
+function displayLeaderboard(){
+ const p=document.getElementById("leaderboard");
+ let db=loadDB();
+ let arr=Object.keys(db).map(name=>({name,...db[name]}));
+ arr.sort((a,b)=>b.score-a.score);
+ p.innerHTML="";
+ arr.forEach(s=>{
+   let cls=s.rank||"";
+   p.innerHTML+=`<div class="${cls}"><span>${s.name}</span><span>${s.score} نقطة | ${s.rank}</span></div>`;
+ });
+}
+</script>
+
+</body>
+  </html>
